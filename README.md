@@ -13,7 +13,7 @@
   <a href="https://github.com/Query-farm/vgi-mvt/actions/workflows/ci.yml"><img src="https://github.com/Query-farm/vgi-mvt/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/Query-farm/vgi-mvt/releases/latest"><img src="https://img.shields.io/github/v/release/Query-farm/vgi-mvt?sort=semver&color=45632F" alt="Latest release"></a>
   <a href="https://query.farm/products/orchard/connectors/mvt/"><img src="https://img.shields.io/badge/docs-Orchard-D9A441" alt="Documentation on Orchard"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD Zero Clause License-blue" alt="License: BSD Zero Clause License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-0BSD-blue" alt="License: 0BSD"></a>
   <a href="https://query.farm/vgi/"><img src="https://query.farm/media-kit/shields/vgi-worker.svg" alt="vgi worker: query.farm" height="20"></a>
 </p>
 
@@ -51,14 +51,38 @@ ATTACH 'mvt' AS mvt (
   LOCATION 'uvx --from git+https://github.com/Query-farm/vgi-mvt@v0.4.0 vgi-mvt-worker'
 );
 
--- Features per layer of the fixture tileset: one row each, joined across tile edges
-SELECT layer, geometry_type, count(*) AS features, round(sum(ST_Area(geometry)), 1) AS area FROM mvt.main.read_tiles('https://raw.githubusercontent.com/Query-farm/vgi-mvt/v0.3.1/test/fixtures/edges.pmtiles', zoom := 3) GROUP BY ALL ORDER BY ALL;
+-- Cities from one tile with their attributes as typed columns
+SELECT name, geometry
+FROM mvt.main.read_mvt(
+  'https://raw.githubusercontent.com/Query-farm/vgi-mvt/v0.3.1/test/fixtures/0-0-0.mvt',
+  0,
+  0,
+  0,
+  layer := 'cities'
+)
+ORDER BY population DESC;
 
--- Tag each city with the region polygon that contains it (NULL when none): a spatial join of two layers
-SELECT c.name AS city, r.label AS region FROM mvt.main.read_tiles('https://raw.githubusercontent.com/Query-farm/vgi-mvt/v0.3.1/test/fixtures/sample.pmtiles', layer := 'cities') AS c LEFT JOIN mvt.main.read_tiles('https://raw.githubusercontent.com/Query-farm/vgi-mvt/v0.3.1/test/fixtures/sample.pmtiles', layer := 'regions') AS r ON ST_Within(c.geometry, r.geometry) ORDER BY city;
+-- Write two cities as a one-layer tileset (zoom 0 to 8)
+COPY (
+  SELECT 'cities' AS layer,
+  name,
+  population,
+  ST_Point(lon, lat) AS geometry FROM (
+    VALUES ('Rome', 2800000, 12.5, 41.9),
+    ('Paris', 2100000, 2.35, 48.86)
+  ) t(name, population, lon, lat)
+) TO 'cities.pmtiles' (FORMAT 'mvt.pmtiles', maxzoom 8);
 
--- A spatial filter on the geometry also chooses which tiles are read
-SELECT layer, count(*) AS features FROM mvt.main.read_tiles('https://raw.githubusercontent.com/Query-farm/vgi-mvt/v0.3.1/test/fixtures/sample.pmtiles') WHERE ST_Intersects(geometry, ST_MakeEnvelope(8, 44, 18, 54)) GROUP BY layer ORDER BY layer;
+-- Features per geometry type in the fixture tile
+SELECT geometry_type, count(*) AS n
+FROM mvt.main.read_mvt(
+  'https://raw.githubusercontent.com/Query-farm/vgi-mvt/v0.3.1/test/fixtures/0-0-0.mvt',
+  0,
+  0,
+  0
+)
+GROUP BY geometry_type
+ORDER BY geometry_type;
 ```
 
 ## Documentation
@@ -80,6 +104,6 @@ make check   # everything CI runs: lint, unit tests, SQL tests, metadata lint
 
 ## License
 
-BSD Zero Clause License, see [LICENSE](LICENSE). Written by [Query.Farm](https://query.farm).
+0BSD, see [LICENSE](LICENSE). Written by [Query.Farm](https://query.farm).
 
 Copyright 2026 Query Farm LLC - https://query.farm
